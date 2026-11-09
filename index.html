@@ -185,7 +185,7 @@ let exp=new Set();try{exp=new Set(JSON.parse(localStorage.getItem(K+'-x')||'[]')
 const cal={view:'month',date:today(),plan:'',subj:'',by:'subject'};
 let an={sel:''};
 
-function save(){try{localStorage.setItem(K,JSON.stringify(S))}catch(e){toast('Could not save — browser storage is full or blocked.')}}
+function save(){try{localStorage.setItem(K,JSON.stringify(S));localStorage.setItem(K+'-t',String(Date.now()))}catch(e){toast('Could not save — browser storage is full or blocked.')}try{window.cloudPing&&window.cloudPing()}catch(e){}}
 function mut(fn,msg){const snap=JSON.stringify(S);fn();save();render();if(msg)toast(msg,snap)}
 function toast(m,snap){const t=$('#toast');t.innerHTML=esc(m)+(snap?'<button data-a="undo">Undo</button>':'');t._s=snap;tr(t);t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),5500)}
 
@@ -934,6 +934,127 @@ if((S.boardVer||0)<1&&S.items.length){seedBoard();save()}
 {let ch=false;S.items.forEach(i=>{if(i.notes==='সকল গদ্য Free'||i.notes==='সকল কবিতা Free'){i.notes=i.notes.replace(' Free','');ch=true}});if(ch)save()}
 if(!NAV.some(n=>n[0]===route))route='dashboard';
 render();
+</script>
+<!-- ============ Firebase cloud sync (single private account, sign-in only) ============
+     Fill in your own values from Firebase console → Project settings → Your apps → Web app.
+     Leave as-is and the tracker simply stays local-only. -->
+<script>
+window.FIREBASE_CONFIG={
+  apiKey:'AIzaSyAMWQ8_lkoet3SPe1TrxbYvqPMUYLDh2X8',
+  authDomain:'syllabus-tracker-daaeb.firebaseapp.com',
+  projectId:'syllabus-tracker-daaeb',
+  appId:'1:530715248285:web:39ec7bb93d256e39e87674'
+};
+</script>
+<script type="module">
+const CFG=window.FIREBASE_CONFIG;
+if(CFG&&CFG.apiKey&&!CFG.apiKey.startsWith('YOUR_')){
+const V='10.12.2',B='https://www.gstatic.com/firebasejs/'+V+'/';
+const [{initializeApp},{getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut},{getFirestore,doc,getDoc,setDoc,onSnapshot}]=await Promise.all([
+  import(B+'firebase-app.js'),import(B+'firebase-auth.js'),import(B+'firebase-firestore.js')]);
+const app=initializeApp(CFG),auth=getAuth(app),db=getFirestore(app);
+const TK=K+'-t',RK=K+'-rv',PK=K+'-prev',DK=K+'-dev',SK=K+'-nosync';
+const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){}};
+const dev=ls(DK)||(()=>{const d=Math.random().toString(36).slice(2);ls(DK,d);return d})();
+let user=null,ref=null,unsub=null,timer=null,pending=false,lastPushed=0,msg='';
+
+/* status line */
+const bar=document.createElement('div');
+bar.id='cloud';bar.style.cssText='display:flex;justify-content:flex-end;align-items:center;gap:8px;font-size:12px;color:var(--mu);margin:-8px 0 8px';
+document.querySelector('main').insertBefore(bar,document.querySelector('main>header'));
+bar.addEventListener('click',e=>{
+  const a=e.target.closest('[data-cloud]');if(!a)return;
+  if(a.dataset.cloud==='out')signOut(auth);
+  if(a.dataset.cloud==='in'){try{sessionStorage.removeItem(SK)}catch(x){}showLogin()}
+});
+function status(m){
+  if(m!==undefined)msg=m;
+  bar.innerHTML=user
+    ?`<span>☁ ${msg}</span><span>· ${user.email}</span><button class="more" data-cloud="out">Sign out</button>`
+    :`<span>Local only</span><button class="more" data-cloud="in">Sign in to sync</button>`;
+}
+
+/* sign-in overlay (no sign-up) */
+const ov=document.createElement('div');
+ov.style.cssText='position:fixed;inset:0;display:none;place-items:center;background:var(--bg);z-index:100;padding:16px';
+ov.innerHTML=`<form class="card" style="width:min(360px,100%);margin:0"><h2>Sign in to sync</h2><p class="mu">Your progress will be saved to the cloud and available on all your devices.</p>
+<label class="f"><span>Email</span><input type="email" name="e" required autocomplete="username"></label>
+<label class="f"><span>Password</span><input type="password" name="p" required autocomplete="current-password"></label>
+<div class="bad" id="cle" style="min-height:20px"></div>
+<div class="ft"><button type="button" class="btn2" id="cls">Use without sync</button><span class="sp"></span><button class="btn" id="clb">Sign in</button></div></form>`;
+document.body.appendChild(ov);
+function showLogin(){ov.style.display='grid';ov.querySelector('input').focus()}
+function hideLogin(){ov.style.display='none'}
+ov.querySelector('#cls').onclick=()=>{try{sessionStorage.setItem(SK,'1')}catch(e){}hideLogin();status()};
+ov.querySelector('form').onsubmit=async ev=>{
+  ev.preventDefault();const f=ev.target,err=ov.querySelector('#cle'),b=ov.querySelector('#clb');
+  err.textContent='';b.disabled=true;
+  try{await signInWithEmailAndPassword(auth,f.e.value.trim(),f.p.value);f.p.value=''}
+  catch(x){err.textContent=['auth/invalid-credential','auth/wrong-password','auth/user-not-found','auth/invalid-email'].includes(x.code)?'Wrong email or password.':x.code==='auth/too-many-requests'?'Too many attempts — try again later.':x.code==='auth/network-request-failed'?'No connection.':'Could not sign in ('+(x.code||'error')+').'}
+  b.disabled=false;
+};
+
+/* sync */
+function cloudPing(){if(!user)return;pending=true;clearTimeout(timer);timer=setTimeout(push,1200);status('Saving…')}
+window.cloudPing=cloudPing;
+window.addEventListener('online',()=>{if(user)reconcile()});
+async function push(){
+  if(!user)return;pending=false;
+  const T=Date.now(),json=JSON.stringify(S);lastPushed=T;
+  if(json.length>950000){status('Too large to sync');toast('Data is too large for cloud sync (about 1 MB limit).');return}
+  status('Saving…');
+  try{await setDoc(ref,{json,updatedAt:T,by:dev});ls(RK,String(T));if(!pending)status('Synced')}
+  catch(e){status('Offline — will retry');}
+}
+function apply(r){
+  try{
+    const o=norm(JSON.parse(r.json));if(!o)throw 0;
+    ls(PK,ls(K)||'');
+    S=o;ls(K,JSON.stringify(S));ls(TK,String(r.updatedAt));ls(RK,String(r.updatedAt));
+    render();return true;
+  }catch(e){status('Cloud data unreadable');return false}
+}
+function applyLater(r,note){
+  if($('#dlg').open){setTimeout(()=>applyLater(r,note),2000);return}
+  if(apply(r)){status('Synced');if(note)toast(note)}
+}
+async function reconcile(){
+  try{
+    status('Syncing…');
+    const snap=await getDoc(ref),lt=+ls(TK)||0,rv=+ls(RK)||0;
+    if(!snap.exists()){await push();return}
+    const r=snap.data();
+    if(!rv){
+      const same=r.json===JSON.stringify(S);
+      if(!same&&S.items.length){
+        let n=0;try{n=JSON.parse(r.json).items.length}catch(e){}
+        if(!confirm('Cloud data found ('+n+' syllabus items).\n\nOK = use the cloud data on this device (this device\'s data is replaced).\nCancel = upload this device\'s data to the cloud instead (' + S.items.length + ' items).')){await push();return}
+      }
+      apply(r);status('Synced');return;
+    }
+    if(lt>r.updatedAt){await push();return}
+    if(r.updatedAt>rv){apply(r)}
+    status('Synced');
+  }catch(e){status('Offline — will retry')}
+}
+function listen(){
+  if(unsub)unsub();
+  unsub=onSnapshot(ref,snap=>{
+    if(!snap.exists()||snap.metadata.hasPendingWrites)return;
+    const r=snap.data(),rv=+ls(RK)||0;
+    if(r.by===dev||r.updatedAt<=Math.max(rv,lastPushed)||pending)return;
+    applyLater(r,'Updated from another device');
+  },()=>status('Sync error'));
+}
+onAuthStateChanged(auth,async u=>{
+  user=u;
+  if(unsub){unsub();unsub=null}
+  if(!u){ref=null;status();let skip=false;try{skip=sessionStorage.getItem(SK)}catch(e){}if(!skip)showLogin();return}
+  ref=doc(db,'tracker',u.uid);hideLogin();
+  await reconcile();listen();
+});
+status();
+}
 </script>
 </body>
 </html>
