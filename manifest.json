@@ -1,0 +1,23 @@
+{
+  "name": "Syllabus Tracker",
+  "short_name": "Syllabus",
+  "description": "Track your syllabus, plan your study, and see how you're progressing.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f3f4f1",
+  "theme_color": "#f3f4f1",
+  "categories": ["education", "productivity"],
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [
+    {"name": "Syllabus", "url": "./#syllabus", "icons": [{"src": "icons/icon-192.png", "sizes": "192x192"}]},
+    {"name": "Analytics", "url": "./#analytics", "icons": [{"src": "icons/icon-192.png", "sizes": "192x192"}]},
+    {"name": "Planner", "url": "./#planner", "icons": [{"src": "icons/icon-192.png", "sizes": "192x192"}]}
+  ]
+}

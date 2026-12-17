@@ -3,6 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#f3f4f1">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Syllabus">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/favicon-48.png">
 <title>Syllabus Tracker</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap">
@@ -511,7 +519,7 @@ function openSettings(){
     `<div class="f2">${fld('Exam date',`<input type="date" name="examDate" value="${s.examDate}">`)}${fld('Theme',`<select name="theme">${opts({light:'Light',dark:'Dark'},s.theme)}</select>`)}</div>`+
     `<div class="f2">${fld('Language',`<select name="lang">${opts({en:'English',bn:'বাংলা'},s.lang)}</select>`)}${fld('Progress calculation',`<select name="calc">${opts({excl:'Excluding skipped',incl:'Including skipped'},s.calc)}</select>`)}</div>`+
     `<div class="f2">${fld('Default daily target',`<input type="number" min="0" name="perDay" value="${s.perDay||''}">`)}${fld('Rest on Fridays by default','<input type="checkbox" name="restFri"'+(s.restFri?' checked':'')+'>')}</div>`+
-    `<h3>Subjects</h3>${subjList()}<h3>Data</h3><div class="acts"><button type="button" class="btn2" data-a="export">Export JSON</button><button type="button" class="btn2" data-a="import">Import JSON</button><button type="button" class="btn2" data-a="defaults">Load default syllabus</button><button type="button" class="btn2" data-a="sample">Load sample</button>${S.items.some(i=>i.s)?'<button type="button" class="btn2" data-a="rmsample">Remove sample</button>':''}<button type="button" class="btn2 bad" data-a="reset">Erase all</button></div><p class="mu">Last backup: ${s.lastBackup?new Date(s.lastBackup).toLocaleString():'never'}. Data lives in this browser only — export a backup regularly.</p>`,
+    `<h3>Subjects</h3>${subjList()}${installRow()}<h3>Data</h3><div class="acts"><button type="button" class="btn2" data-a="export">Export JSON</button><button type="button" class="btn2" data-a="import">Import JSON</button><button type="button" class="btn2" data-a="defaults">Load default syllabus</button><button type="button" class="btn2" data-a="sample">Load sample</button>${S.items.some(i=>i.s)?'<button type="button" class="btn2" data-a="rmsample">Remove sample</button>':''}<button type="button" class="btn2 bad" data-a="reset">Erase all</button></div><p class="mu">Last backup: ${s.lastBackup?new Date(s.lastBackup).toLocaleString():'never'}. Data lives in this browser only — export a backup regularly.</p>`,
     'Save',d=>{mut(()=>{Object.assign(S.settings,{name:d.get('name').trim(),exam:d.get('exam').trim(),examDate:d.get('examDate'),theme:d.get('theme'),lang:d.get('lang'),calc:d.get('calc'),perDay:+d.get('perDay')||0,restFri:!!d.get('restFri')})});toast('Settings saved')});
 }
 
@@ -812,7 +820,7 @@ function tr(root){
 /* ---------- render ---------- */
 function render(){
   idx();
-  document.documentElement.dataset.theme=S.settings.theme;document.documentElement.lang=S.settings.lang;
+  document.documentElement.dataset.theme=S.settings.theme;{const tm=document.querySelector('meta[name=theme-color]');if(tm)tm.content=S.settings.theme==='dark'?'#151816':'#f3f4f1'}document.documentElement.lang=S.settings.lang;
   const bn=S.settings.lang==='bn';
   $('#side').innerHTML=`<div class="brand">${BRAND}Syllabus Tracker</div>`+NAV.map(n=>`<button class="nv${route===n[0]?' on':''}" data-a="nav" data-v="${n[0]}"${route===n[0]?' aria-current="page"':''}>${NI[n[0]]||''}${bn?n[2]:n[1]}</button>`).join('')+`<button class="nv" data-a="lang" aria-label="Language">${bn?'EN':'বাং'}</button><button class="nv gear" data-a="menu" aria-label="Settings and data">${ic('gear')}<span>Settings</span></button>`;
   const n=NAV.find(x=>x[0]===route)||NAV[0];
@@ -1331,6 +1339,21 @@ window.FIREBASE_CONFIG={
   projectId:'syllabus-tracker-daaeb',
   appId:'1:530715248285:web:39ec7bb93d256e39e87674'
 };
+</script>
+<script>
+/* ---- PWA: register service worker + install button ---- */
+let _ip=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();_ip=e});
+window.addEventListener('appinstalled',()=>{_ip=null});
+function installRow(){
+  if(matchMedia('(display-mode: standalone)').matches||navigator.standalone)return'';
+  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
+  if(_ip)return`<h3>${T('App','অ্যাপ')}</h3><div class="acts"><button type="button" class="btn2" data-a="install">${T('Install app','অ্যাপ ইনস্টল করুন')}</button></div><p class="mu">${T('Opens from your home screen like any other app, and works offline.','হোম স্ক্রিন থেকে অন্য অ্যাপের মতো খোলে, অফলাইনেও চলে।')}</p>`;
+  if(ios)return`<h3>${T('App','অ্যাপ')}</h3><p class="mu">${T('To install: tap Share, then “Add to Home Screen”.','ইনস্টল করতে: শেয়ার চেপে “Add to Home Screen” বেছে নিন।')}</p>`;
+  return'';
+}
+Object.assign(A,{install:async()=>{if(!_ip)return;_ip.prompt();try{await _ip.userChoice}catch(e){}_ip=null}});
+if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 </script>
 <script type="module">
 const CFG=window.FIREBASE_CONFIG;
